@@ -33,67 +33,81 @@
 })();
 
 (function () {
-  const providerSelect = document.querySelector('[data-provider-select]');
-  const modelField = document.querySelector('[data-model-field]');
-  const modelInput = modelField?.querySelector('[data-model-input]');
-  const modelRequiredMarker = modelField?.querySelector('[data-model-required-marker]');
-  const modelHelps = Array.from(document.querySelectorAll('[data-model-help]'));
-  const providerDetails = Array.from(document.querySelectorAll('[data-provider-selected-detail]'));
-  if (!(providerSelect instanceof HTMLSelectElement) || !(modelInput instanceof HTMLInputElement)) {
-    return;
-  }
+  let submitHandler = null;
 
-  function firstListedModel(listId) {
-    if (listId === "") {
-      return "";
+  function initProviderFields() {
+    const providerSelect = document.querySelector('[data-provider-select]');
+    const modelField = document.querySelector('[data-model-field]');
+    const modelInput = modelField?.querySelector('[data-model-input]');
+    const modelRequiredMarker = modelField?.querySelector('[data-model-required-marker]');
+    const modelHelps = Array.from(document.querySelectorAll('[data-model-help]'));
+    const providerDetails = Array.from(document.querySelectorAll('[data-provider-selected-detail]'));
+    if (!(providerSelect instanceof HTMLSelectElement) || !(modelInput instanceof HTMLInputElement)) {
+      return;
     }
-    const list = document.getElementById(listId);
-    if (!(list instanceof HTMLDataListElement)) {
-      return "";
-    }
-    const firstOption = list.querySelector("option");
-    return firstOption instanceof HTMLOptionElement ? firstOption.value : "";
-  }
 
-  function syncModelField() {
-    const selected = providerSelect.selectedOptions[0];
-    const modelRequired = selected?.dataset.modelRequired === "true";
-    const modelList = selected?.dataset.modelList || "";
-    const placeholder = selected?.dataset.modelPlaceholder || "";
-    if (modelField instanceof HTMLElement) {
-      modelField.hidden = !modelRequired;
-    }
-    modelInput.disabled = !modelRequired;
-    modelInput.required = modelRequired;
-    modelInput.placeholder = placeholder;
-    if (modelRequiredMarker instanceof HTMLElement) {
-      modelRequiredMarker.hidden = !modelRequired;
-    }
-    if (modelRequired && modelList !== "") {
-      modelInput.setAttribute("list", modelList);
-    } else {
-      modelInput.removeAttribute("list");
-    }
-    if (selected?.value === "ollama" && modelRequired && modelInput.value.trim() === "") {
-      modelInput.value = firstListedModel(modelList);
-    }
-    for (const help of modelHelps) {
-      if (!(help instanceof HTMLElement)) {
-        continue;
+    function firstListedModel(listId) {
+      if (listId === "") {
+        return "";
       }
-      help.hidden = help.dataset.modelHelp !== selected?.value;
-    }
-    for (const detail of providerDetails) {
-      if (!(detail instanceof HTMLElement)) {
-        continue;
+      const list = document.getElementById(listId);
+      if (!(list instanceof HTMLDataListElement)) {
+        return "";
       }
-      detail.hidden = detail.dataset.providerSelectedDetail !== selected?.value;
+      const firstOption = list.querySelector("option");
+      return firstOption instanceof HTMLOptionElement ? firstOption.value : "";
     }
+
+    function syncModelField() {
+      const selected = providerSelect.selectedOptions[0];
+      const modelRequired = selected?.dataset.modelRequired === "true";
+      const modelList = selected?.dataset.modelList || "";
+      const placeholder = selected?.dataset.modelPlaceholder || "";
+      if (modelField instanceof HTMLElement) {
+        modelField.hidden = !modelRequired;
+      }
+      modelInput.disabled = !modelRequired;
+      modelInput.required = modelRequired;
+      modelInput.placeholder = placeholder;
+      if (modelRequiredMarker instanceof HTMLElement) {
+        modelRequiredMarker.hidden = !modelRequired;
+      }
+      if (modelRequired && modelList !== "") {
+        modelInput.setAttribute("list", modelList);
+      } else {
+        modelInput.removeAttribute("list");
+      }
+      if (selected?.value === "ollama" && modelRequired && modelInput.value.trim() === "") {
+        modelInput.value = firstListedModel(modelList);
+      }
+      for (const help of modelHelps) {
+        if (!(help instanceof HTMLElement)) {
+          continue;
+        }
+        help.hidden = help.dataset.modelHelp !== selected?.value;
+      }
+      for (const detail of providerDetails) {
+        if (!(detail instanceof HTMLElement)) {
+          continue;
+        }
+        detail.hidden = detail.dataset.providerSelectedDetail !== selected?.value;
+      }
+    }
+
+    providerSelect.addEventListener("change", syncModelField);
+    const form = providerSelect.form;
+    if (form) {
+      if (submitHandler !== null) {
+        form.removeEventListener("submit", submitHandler);
+      }
+      submitHandler = syncModelField;
+      form.addEventListener("submit", submitHandler);
+    }
+    syncModelField();
   }
 
-  providerSelect.addEventListener("change", syncModelField);
-  providerSelect.form?.addEventListener("submit", syncModelField);
-  syncModelField();
+  document.addEventListener("delibra:providers-updated", initProviderFields);
+  initProviderFields();
 })();
 
 (function () {

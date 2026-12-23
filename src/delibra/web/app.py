@@ -11,7 +11,13 @@ from typing import Any
 from urllib.parse import parse_qs
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -26,6 +32,7 @@ from delibra.app.run_config import (
     SUPPORTED_PROVIDER_IDS,
     describe_presets,
     describe_provider_options,
+    pending_provider_options,
 )
 from delibra.runtime import SUPPORTED_REQUESTED_LANGUAGE_VALUES
 from delibra.web.execution_manager import ExecutionLimitError, ExecutionManager, WebExecution
@@ -80,15 +87,25 @@ def create_app(
 
     @app.get("/", response_class=HTMLResponse)
     async def home(request: Request) -> Response:
+        return _html(request, templates, "home.html", {})
+
+    @app.get("/diagnostics/providers")
+    def provider_diagnostics() -> JSONResponse:
         diagnostics = assess_local_runtime(LocalRuntimeIntent()).diagnostics
-        return _html(
-            request,
-            templates,
-            "home.html",
-            {
-                "diagnostics": diagnostics,
-            },
-        )
+        provider_options = describe_provider_options(diagnostics)
+        env = templates.env
+        payload = {
+            "statuses_html": env.get_template("_provider_statuses.html").render(
+                statuses=diagnostics.statuses
+            ),
+            "provider_region_html": env.get_template("_provider_region.html").render(
+                provider_options=provider_options, form={"provider": ""}
+            ),
+            "model_help_html": env.get_template("_model_help.html").render(
+                provider_options=provider_options, form={"provider": ""}
+            ),
+        }
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
     @app.get("/runs/new", response_class=HTMLResponse)
     async def new_run(request: Request) -> Response:
@@ -269,8 +286,7 @@ def _new_run_context(
     errors: list[str] | None = None,
 ) -> dict[str, Any]:
     presets = list_presets()
-    diagnostics = assess_local_runtime(LocalRuntimeIntent()).diagnostics
-    provider_options = describe_provider_options(diagnostics)
+    provider_options = pending_provider_options()
     return {
         "presets": presets,
         "preset_details": describe_presets(presets),

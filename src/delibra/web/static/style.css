@@ -202,6 +202,10 @@ details,
   color: var(--warn);
 }
 
+.badge.pending {
+  color: var(--muted);
+}
+
 .form {
   display: grid;
   gap: 16px;

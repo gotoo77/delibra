@@ -11,31 +11,11 @@
   </div>
 </section>
 
-<section>
+<section data-provider-diagnostics data-provider-diagnostics-url="{{ url_for('provider_diagnostics') }}">
   <h2>Providers</h2>
-  <div class="status-list">
-    {% for status in diagnostics.statuses %}
-      <article class="status-item">
-        <div>
-          <strong>{{ status.label }}</strong>
-          <span>{{ status.base_url }}</span>
-        </div>
-        <span class="badge {{ 'ok' if status.reachable else 'warn' }}">
-          {{ 'reachable' if status.reachable else 'not reachable' }}
-        </span>
-        {% if status.models %}
-          <p>Models: {{ status.models | join(', ') }}</p>
-        {% elif status.reachable %}
-          <p>No models reported.</p>
-        {% endif %}
-        {% if status.error %}
-          <p class="muted">Error: {{ status.error }}</p>
-        {% endif %}
-        {% if status.recovery_hint %}
-          <p class="muted">{{ status.recovery_hint }}</p>
-        {% endif %}
-      </article>
-    {% endfor %}
-  </div>
+  <p class="muted" data-provider-diagnostics-pending>Provider diagnostic pending...</p>
+  <p class="errors" role="alert" data-provider-diagnostics-error hidden></p>
+  <div class="status-list" data-provider-statuses></div>
 </section>
+<script src="{{ url_for('static', path='diagnostics.js') }}"></script>
 {% endblock %}

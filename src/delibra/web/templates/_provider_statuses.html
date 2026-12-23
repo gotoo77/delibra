@@ -1,0 +1,22 @@
+{% for status in statuses %}
+  <article class="status-item">
+    <div>
+      <strong>{{ status.label }}</strong>
+      <span>{{ status.base_url }}</span>
+    </div>
+    <span class="badge {{ 'ok' if status.reachable else 'warn' }}">
+      {{ 'reachable' if status.reachable else 'not reachable' }}
+    </span>
+    {% if status.models %}
+      <p>Models: {{ status.models | join(', ') }}</p>
+    {% elif status.reachable %}
+      <p>No models reported.</p>
+    {% endif %}
+    {% if status.error %}
+      <p class="muted">Error: {{ status.error }}</p>
+    {% endif %}
+    {% if status.recovery_hint %}
+      <p class="muted">{{ status.recovery_hint }}</p>
+    {% endif %}
+  </article>
+{% endfor %}

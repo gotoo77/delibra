@@ -1,0 +1,22 @@
+{% for provider in provider_options %}
+  {% if provider.model_required %}
+    <div
+      class="field-help"
+      data-model-help="{{ provider.id }}"
+      {{ 'hidden' if form.provider != provider.id else '' }}
+    >
+      {% if provider.models %}
+        <details class="model-list compact">
+          <summary>{{ provider.models | length }} {{ provider.label }} models detected</summary>
+          <div class="model-chips">
+            {% for model in provider.models %}
+              <span>{{ model }}</span>
+            {% endfor %}
+          </div>
+        </details>
+      {% else %}
+        {{ provider.model_help }}
+      {% endif %}
+    </div>
+  {% endif %}
+{% endfor %}

@@ -62,6 +62,42 @@ class PresetDetail:
     steps: tuple[ProtocolStepSummary, ...]
 
 
+def pending_provider_options(
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[ProviderOption, ...]:
+    """Provider options before any local diagnostic ran. Performs no network call."""
+    env = os.environ if env is None else env
+    api_key_present = env.get(OPENAI_API_KEY_ENV, "") != ""
+    fallback_model_present = env.get(OPENAI_MODEL_ENV, "") != ""
+    return (
+        ProviderOption(
+            id="mock",
+            label="Mock",
+            status="ready",
+            detail="Built-in deterministic provider; no external service required.",
+        ),
+        ProviderOption(
+            id="openai",
+            label="OpenAI",
+            status="configured" if api_key_present else "not configured",
+            detail=_openai_detail(api_key_present, fallback_model_present, ()),
+            model_required=True,
+            model_placeholder="OpenAI model id",
+            model_help="OpenAI models will appear when the provider diagnostic completes.",
+        ),
+        ProviderOption(
+            id="ollama",
+            label="Ollama",
+            status="checking",
+            detail="Local provider diagnostic is loading.",
+            model_required=True,
+            model_placeholder="Ollama model id",
+            model_help="Ollama models will appear when the local diagnostic completes.",
+        ),
+    )
+
+
 def describe_provider_options(
     diagnostics: LocalDiagnostics,
     *,

@@ -6,6 +6,7 @@ import tempfile
 import time
 import unittest
 import asyncio
+from html.parser import HTMLParser
 from importlib.resources import files
 from pathlib import Path
 from unittest import mock
@@ -44,52 +45,26 @@ class WebAppTests(unittest.TestCase):
     def test_default_host_is_localhost(self) -> None:
         self.assertEqual(DEFAULT_HOST, "127.0.0.1")
 
-    def test_new_run_page_renders_provider_diagnostics_and_protocol_preview(self) -> None:
-        diagnostics = LocalDiagnostics(
-            statuses=(
-                LocalProviderStatus(
-                    provider_id="ollama",
-                    label="Ollama",
-                    kind="ollama",
-                    base_url="http://localhost:11434",
-                    reachable=True,
-                    models=("mistral:latest", "qwen3:4b"),
-                    error=None,
-                    recovery_hint=None,
-                ),
-            )
-        )
+    def test_new_run_page_renders_pending_providers_and_protocol_preview(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             client = TestClient(create_app(experiments_root=Path(tmp) / "experiments"))
             with mock.patch(
                 "delibra.web.app.assess_local_runtime",
-                return_value=LocalRuntimeAssessment(diagnostics=diagnostics),
+                side_effect=AssertionError("provider probe during render"),
             ):
-                with mock.patch(
-                    "delibra.app.run_config.list_openai_models",
-                    return_value=("gpt-5", "gpt-5-mini"),
-                ):
-                    with mock.patch.dict(
-                        "os.environ",
-                        {"OPENAI_API_KEY": "secret-value-12345"},
-                        clear=True,
-                    ):
-                        response = client.get("/runs/new")
+                with mock.patch.dict("os.environ", {}, clear=True):
+                    response = client.get("/runs/new")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("OpenAI - configured", response.text)
-        self.assertNotIn("secret-value-12345", response.text)
-        self.assertIn("2 OpenAI models detected", response.text)
-        self.assertIn('<option value="gpt-5"></option>', response.text)
-        self.assertIn("2 Ollama models detected", response.text)
-        self.assertIn('<option value="qwen3:4b"></option>', response.text)
-        self.assertNotIn("Visible models: mistral:latest, qwen3:4b", response.text)
+        self.assertIn("Provider diagnostic pending", response.text)
+        self.assertIn("data-provider-diagnostics-url", response.text)
+        self.assertIn("Ollama - checking", response.text)
+        self.assertIn("OpenAI - not configured", response.text)
+        self.assertIn("Mock - ready", response.text)
         self.assertIn('data-provider-selected-detail="openai"', response.text)
         self.assertIn('data-provider-selected-detail="ollama"', response.text)
         self.assertIn("Show available providers", response.text)
         self.assertNotIn("<details class=\"provider-catalog\" open", response.text)
-        self.assertIn('data-model-list="models-openai"', response.text)
-        self.assertIn('data-model-list="models-ollama"', response.text)
         self.assertIn('data-provider-select', response.text)
         self.assertIn('data-model-required="false"', response.text)
         self.assertIn('data-model-required="true"', response.text)
@@ -113,6 +88,149 @@ class WebAppTests(unittest.TestCase):
         self.assertIn("role_reviews", response.text)
         self.assertIn("final_synthesis", response.text)
         self.assertIn("new_run.js", response.text)
+
+    def test_provider_diagnostics_endpoint_returns_fresh_fragments(self) -> None:
+        diagnostics = LocalDiagnostics(
+            statuses=(
+                LocalProviderStatus(
+                    provider_id="ollama",
+                    label="Ollama",
+                    kind="ollama",
+                    base_url="http://localhost:11434",
+                    reachable=True,
+                    models=("mistral:latest", "qwen3:4b"),
+                    error=None,
+                    recovery_hint=None,
+                ),
+            )
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            client = TestClient(create_app(experiments_root=Path(tmp) / "experiments"))
+            with mock.patch(
+                "delibra.web.app.assess_local_runtime",
+                return_value=LocalRuntimeAssessment(diagnostics=diagnostics),
+            ) as assessed:
+                with mock.patch(
+                    "delibra.app.run_config.list_openai_models",
+                    return_value=("gpt-5", "gpt-5-mini"),
+                ):
+                    with mock.patch.dict(
+                        "os.environ",
+                        {"OPENAI_API_KEY": "secret-value-12345"},
+                        clear=True,
+                    ):
+                        response = client.get("/diagnostics/providers")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(assessed.call_count, 1)
+        payload = response.json()
+        self.assertIn("Ollama", payload["statuses_html"])
+        self.assertIn("Models: mistral:latest, qwen3:4b", payload["statuses_html"])
+        self.assertIn("OpenAI - configured", payload["provider_region_html"])
+        self.assertIn("2 visible models", payload["provider_region_html"])
+        self.assertIn('<option value="gpt-5"></option>', payload["provider_region_html"])
+        self.assertIn("Ollama - reachable", payload["provider_region_html"])
+        self.assertIn('<option value="qwen3:4b"></option>', payload["provider_region_html"])
+        self.assertIn('data-model-list="models-openai"', payload["provider_region_html"])
+        self.assertIn('data-model-list="models-ollama"', payload["provider_region_html"])
+        self.assertIn("2 OpenAI models detected", payload["model_help_html"])
+        self.assertIn("2 Ollama models detected", payload["model_help_html"])
+        self.assertNotIn("secret-value-12345", response.text)
+
+    def test_provider_diagnostics_escapes_provider_values(self) -> None:
+        hostile = "<script>alert(1)</script>"
+        attribute = '"><img src=x onerror=alert(2)>'
+        diagnostics = LocalDiagnostics(
+            statuses=(
+                LocalProviderStatus(
+                    provider_id="ollama",
+                    label=hostile,
+                    kind="ollama",
+                    base_url="http://localhost:11434",
+                    reachable=True,
+                    models=(hostile, attribute),
+                    error=attribute,
+                    recovery_hint=hostile,
+                ),
+            )
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            client = TestClient(create_app(experiments_root=Path(tmp) / "experiments"))
+            with mock.patch(
+                "delibra.web.app.assess_local_runtime",
+                return_value=LocalRuntimeAssessment(diagnostics=diagnostics),
+            ):
+                with mock.patch.dict("os.environ", {}, clear=True):
+                    response = client.get("/diagnostics/providers")
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        combined = (
+            payload["statuses_html"] + payload["provider_region_html"] + payload["model_help_html"]
+        )
+        self.assertNotIn(hostile, combined)
+        self.assertNotIn(attribute, combined)
+        self.assertNotIn("<script>", combined)
+        self.assertNotIn("<img", combined)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", combined)
+
+        class Collector(HTMLParser):
+            def __init__(self) -> None:
+                super().__init__()
+                self.tags: list[str] = []
+                self.attributes: list[str] = []
+
+            def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+                self.tags.append(tag)
+                self.attributes.extend(name for name, _ in attrs)
+
+        parser = Collector()
+        parser.feed(combined)
+        self.assertNotIn("script", parser.tags)
+        self.assertNotIn("img", parser.tags)
+        self.assertEqual([name for name in parser.attributes if name.startswith("on")], [])
+
+    def test_home_page_does_not_probe_providers_during_render(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            client = TestClient(create_app(experiments_root=Path(tmp) / "experiments"))
+            with mock.patch(
+                "delibra.web.app.assess_local_runtime",
+                side_effect=AssertionError("provider probe during render"),
+            ):
+                response = client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Provider diagnostic pending", response.text)
+        self.assertIn("data-provider-diagnostics-url", response.text)
+        self.assertIn("diagnostics.js", response.text)
+        self.assertIn("data-provider-statuses", response.text)
+
+    def test_post_validation_error_does_not_probe_providers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            client = TestClient(create_app(experiments_root=Path(tmp) / "experiments"))
+            with mock.patch(
+                "delibra.web.app.assess_local_runtime",
+                side_effect=AssertionError("provider probe during render"),
+            ):
+                token = self._csrf_token(client)
+                response = client.post(
+                    "/runs",
+                    data={
+                        "csrf_token": token,
+                        "preset": "code_review",
+                        "provider": "mock",
+                        "language": "de",
+                        "input_text": "Review this change.",
+                        "output_dir": "language/invalid",
+                    },
+                    follow_redirects=False,
+                )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("unsupported language: de", response.text)
+        self.assertIn("Review this change.", response.text)
+        self.assertIn("Provider diagnostic pending", response.text)
 
     def test_creates_mock_run_from_post_and_discovers_after_restart(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
