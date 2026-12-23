@@ -46,10 +46,13 @@ change, the first concurrent `/runs` request waited for the whole probe.
 
 `python -m unittest discover -s tests -t .` collects 398 tests: 380 pass,
 10 fail, 5 error, 3 skip. The same 15 failures/errors and 3 skips exist on the
-pre-change baseline: reopened `NamedTemporaryFile` handles (8), direct execution
-of the Bash scenario script (4), symlink privilege for the skips (3), plus
-assertion tests depending on those Windows behaviours. They are pre-existing
-Windows incompatibilities, deliberately not fixed here.
+pre-change baseline, with identical identifiers. Of the 15 affected tests, 11
+are affected by reopening `NamedTemporaryFile` handles on Windows and 4 by the
+native execution of the Bash scenario script (`WinError 193`). Only 8
+tracebacks contain an explicit `PermissionError`: the other 3 temporary-file
+tests fail on the resulting assertion message. The 3 skips need the Windows
+symlink privilege. These are pre-existing Windows incompatibilities,
+deliberately not fixed here.
 
 ## Residual reserves
 
