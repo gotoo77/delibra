@@ -334,8 +334,9 @@ class ProtocolValidatorTests(unittest.TestCase):
             validate_protocol(make_protocol(first, final, reviews))
 
     def test_unknown_primitive_fails_during_parse(self) -> None:
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml") as handle:
-            handle.write(
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "protocol.yaml"
+            path.write_text(
                 "id: code_review\n"
                 "version: 0.1.0\n"
                 "description: Structured code review protocol.\n"
@@ -352,11 +353,11 @@ class ProtocolValidatorTests(unittest.TestCase):
                 "    inputs: [user_input]\n"
                 "    produces:\n"
                 "      output: framing\n"
-                "      kind: framing\n"
+                "      kind: framing\n",
+                encoding="utf-8",
             )
-            handle.flush()
 
-            result = run_cli("validate", "--protocol", handle.name)
+            result = run_cli("validate", "--protocol", str(path))
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unknown step kind", result.stderr)
@@ -370,8 +371,9 @@ class ProtocolValidatorTests(unittest.TestCase):
         self.assertEqual(result.stderr, "")
 
     def test_cli_validate_reports_validation_errors_cleanly(self) -> None:
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml") as handle:
-            handle.write(
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "protocol.yaml"
+            path.write_text(
                 "id: code_review\n"
                 "version: 0.1.0\n"
                 "description: Structured code review protocol.\n"
@@ -379,11 +381,11 @@ class ProtocolValidatorTests(unittest.TestCase):
                 "  framer:\n"
                 "    name: Framer\n"
                 "    instruction: Frame.\n"
-                "steps: []\n"
+                "steps: []\n",
+                encoding="utf-8",
             )
-            handle.flush()
 
-            result = run_cli("validate", "--protocol", handle.name)
+            result = run_cli("validate", "--protocol", str(path))
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("invalid protocol", result.stderr)

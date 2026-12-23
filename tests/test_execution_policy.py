@@ -248,8 +248,9 @@ class ExecutionPolicyTests(unittest.TestCase):
         self.assertEqual(first.estimated_total_units, 7)
 
     def test_loads_policy_yaml(self) -> None:
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml") as handle:
-            handle.write(
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "policy.yaml"
+            path.write_text(
                 "id: cheap-review\n"
                 "mode: cheap\n"
                 "unit: approx_token\n"
@@ -269,11 +270,11 @@ class ExecutionPolicyTests(unittest.TestCase):
                 "    model: gpt-5-mini\n"
                 "  standard-synthesis:\n"
                 "    provider: openai\n"
-                "    model: gpt-5\n"
+                "    model: gpt-5\n",
+                encoding="utf-8",
             )
-            handle.flush()
 
-            policy = load_policy_yaml(handle.name)
+            policy = load_policy_yaml(path)
 
         self.assertEqual(policy.id, "cheap-review")
         self.assertEqual(policy.mode, ExecutionMode.CHEAP)
@@ -287,42 +288,47 @@ class ExecutionPolicyTests(unittest.TestCase):
         )
 
     def test_load_policy_yaml_rejects_invalid_unit(self) -> None:
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml") as handle:
-            handle.write("id: policy\nmode: standard\nunit: tokens\n")
-            handle.flush()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "policy.yaml"
+            path.write_text(
+                "id: policy\nmode: standard\nunit: tokens\n", encoding="utf-8"
+            )
 
             with self.assertRaisesRegex(PolicyLoadError, "approx_token"):
-                load_policy_yaml(handle.name)
+                load_policy_yaml(path)
 
     def test_load_policy_yaml_rejects_unknown_mode(self) -> None:
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml") as handle:
-            handle.write("id: policy\nmode: turbo\n")
-            handle.flush()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "policy.yaml"
+            path.write_text("id: policy\nmode: turbo\n", encoding="utf-8")
 
             with self.assertRaisesRegex(PolicyLoadError, "unknown execution mode"):
-                load_policy_yaml(handle.name)
+                load_policy_yaml(path)
 
     def test_load_policy_yaml_rejects_unknown_top_level_field(self) -> None:
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml") as handle:
-            handle.write("id: policy\nmode: standard\nmagic: true\n")
-            handle.flush()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "policy.yaml"
+            path.write_text(
+                "id: policy\nmode: standard\nmagic: true\n", encoding="utf-8"
+            )
 
             with self.assertRaisesRegex(PolicyLoadError, "unknown fields"):
-                load_policy_yaml(handle.name)
+                load_policy_yaml(path)
 
     def test_load_policy_yaml_rejects_unknown_route_reference(self) -> None:
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml") as handle:
-            handle.write(
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "policy.yaml"
+            path.write_text(
                 "id: policy\n"
                 "mode: standard\n"
                 "steps:\n"
                 "  frame:\n"
-                "    route_id: missing\n"
+                "    route_id: missing\n",
+                encoding="utf-8",
             )
-            handle.flush()
 
             with self.assertRaisesRegex(PolicyLoadError, "unknown route"):
-                load_policy_yaml(handle.name)
+                load_policy_yaml(path)
 
     def test_load_policy_yaml_rejects_missing_file(self) -> None:
         missing = Path("missing-policy.yaml")

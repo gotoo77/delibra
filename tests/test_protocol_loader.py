@@ -113,47 +113,49 @@ class ProtocolLoaderTests(unittest.TestCase):
         self.assertEqual(protocol.to_json()["roles"]["framer"]["id"], "framer")
 
     def test_invalid_yaml_fails_cleanly(self) -> None:
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml") as handle:
-            handle.write("id: [\n")
-            handle.flush()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "protocol.yaml"
+            path.write_text("id: [\n", encoding="utf-8")
 
             with self.assertRaisesRegex(ProtocolLoadError, "invalid protocol YAML"):
-                load_protocol_yaml(handle.name)
+                load_protocol_yaml(path)
 
     def test_missing_file_fails_cleanly(self) -> None:
         with self.assertRaisesRegex(ProtocolLoadError, "protocol file not found"):
             load_protocol_yaml(ROOT / "tests" / "fixtures" / "missing.yaml")
 
     def test_unknown_top_level_shape_fails_cleanly(self) -> None:
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml") as handle:
-            handle.write(
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "protocol.yaml"
+            path.write_text(
                 "id: code_review\n"
                 "version: 0.1.0\n"
                 "description: Structured code review protocol.\n"
                 "roles: {}\n"
                 "steps: []\n"
-                "workflow: {}\n"
+                "workflow: {}\n",
+                encoding="utf-8",
             )
-            handle.flush()
 
             with self.assertRaisesRegex(
                 ProtocolLoadError, "invalid canonical protocol shape"
             ):
-                load_protocol_yaml(handle.name)
+                load_protocol_yaml(path)
 
     def test_invalid_yaml_role_shape_fails_cleanly(self) -> None:
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml") as handle:
-            handle.write(
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "protocol.yaml"
+            path.write_text(
                 "id: code_review\n"
                 "version: 0.1.0\n"
                 "description: Structured code review protocol.\n"
                 "roles: []\n"
-                "steps: []\n"
+                "steps: []\n",
+                encoding="utf-8",
             )
-            handle.flush()
 
             with self.assertRaisesRegex(ProtocolLoadError, "invalid protocol YAML shape"):
-                load_protocol_yaml(handle.name)
+                load_protocol_yaml(path)
 
     def test_cli_validate_protocol_outputs_canonical_json(self) -> None:
         result = run_cli("validate", "--protocol", str(FIXTURE))
@@ -174,11 +176,11 @@ class ProtocolLoaderTests(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
 
     def test_cli_validate_invalid_yaml_fails_cleanly(self) -> None:
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml") as handle:
-            handle.write("id: [\n")
-            handle.flush()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "protocol.yaml"
+            path.write_text("id: [\n", encoding="utf-8")
 
-            result = run_cli("validate", "--protocol", handle.name)
+            result = run_cli("validate", "--protocol", str(path))
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("invalid protocol YAML", result.stderr)
